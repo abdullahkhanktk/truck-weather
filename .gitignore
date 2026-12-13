@@ -1,0 +1,12 @@
+.env
+.env.*
+*.pem
+*.key
+*.p12
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+*.sqlite3
+.DS_Store
