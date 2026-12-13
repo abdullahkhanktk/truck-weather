@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { colors, levels, unknown } from './riskColors.js';
 import './styles.css';
@@ -24,6 +24,7 @@ function App() {
     departureZone: browserZone, load: '32000', spacing: 25,
   }));
   const [data, setData] = useState(null);
+  const [routingProvider, setRoutingProvider] = useState(null);
   const [selected, setSelected] = useState(null);
   const [checkpoint, setCheckpoint] = useState(null);
   const [hour, setHour] = useState(0);
@@ -35,6 +36,18 @@ function App() {
   const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric',
     hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: form.departureZone });
   const dateText = (value) => formatter.format(new Date(value));
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetch('/api/config/', { signal: request.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((config) => { if (config) setRoutingProvider(config.routingProvider); })
+      .catch(() => {});
+    return () => request.abort();
+  }, []);
+
+  const provider = data?.routingProvider ?? routingProvider;
+  const routingLabel = { mock: 'Mock truck routing', tomtom: 'TomTom truck routing' }[provider];
 
   function chooseRoute(id) {
     setSelected(id);
@@ -76,16 +89,18 @@ function App() {
 
   return <>
     <header className="top"><span className="mark" aria-hidden="true">↗</span>
-      <span className="wordmark">WeatherRoute</span><span className="mode">Simulated truck routing</span>
+      <span className="wordmark">WeatherRoute</span>{routingLabel && <span className="mode">{routingLabel}</span>}
     </header>
     <main>
       <section className="panel planner" aria-labelledby="plan-heading">
         <h1 id="plan-heading">Plan your trip</h1>
         <p className="subheading">Compare weather risk along your route.</p>
         <form onSubmit={submit}>
-          <label>Origin<input name="origin" value={form.origin} onChange={update} required /></label>
-          <label>Destination<input name="destination" value={form.destination} onChange={update} required /></label>
-          <p className="hint">Demo corridor between Chicago and Indianapolis</p>
+          <label>Origin<input name="origin" value={form.origin} onChange={update} maxLength="250" required /></label>
+          <label>Destination<input name="destination" value={form.destination} onChange={update} maxLength="250" required /></label>
+            <p className="hint">{provider === 'mock'
+            ? 'Demo corridor between Chicago and Indianapolis'
+            : 'Enter a U.S. city and state or street address'}</p>
           <label>Departure<input type="datetime-local" name="departure" value={form.departure}
             onChange={update} onInput={update} required /></label>
           <label>Departure time zone<select name="departureZone" value={form.departureZone} onChange={update}>
@@ -102,6 +117,8 @@ function App() {
         {status.error && <p className="error" role="alert">{status.error}</p>}
         {data && <section className="results" aria-label="Route comparison">
           <h2>Route options</h2>
+          {provider === 'tomtom' && data.routes.length < 3 &&
+            <p className="hint">TomTom found {data.routes.length} of 3 requested routes for this trip.</p>}
           <p className="hint" role="status">{data.reason}</p>
           <div className="options">
             {data.routes.map((item) => <button className="option" key={item.id} type="button"
