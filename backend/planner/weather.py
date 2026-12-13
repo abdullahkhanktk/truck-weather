@@ -1,7 +1,6 @@
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from math import cos, sin
-from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -41,11 +40,11 @@ def forecast_table(points, departure, final_time):
 
 
 def forecast_reader(points, departure, final_time, live):
-    if live and departure >= datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0):
+    if live:
         try:
             table = forecast_table(points, departure, final_time)
-        except (URLError, TimeoutError, OSError, KeyError, TypeError, ValueError):
-            pass
+        except (OSError, KeyError, TypeError, ValueError):
+            return unavailable_weather, "Weather unavailable"
         else:
             def lookup(point, when):
                 hourly = table.get(point_key(point), {})
@@ -70,3 +69,7 @@ def forecast_reader(points, departure, final_time, live):
         return wind, rain, snow
 
     return mock_weather, "Simulated weather"
+
+
+def unavailable_weather(point, when):
+    return None

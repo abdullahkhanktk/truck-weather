@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import RouteMap, { colors, levels } from './RouteMap.jsx';
 import './styles.css';
@@ -28,6 +28,7 @@ function App() {
   const [checkpoint, setCheckpoint] = useState(null);
   const [hour, setHour] = useState(0);
   const [heatmap, setHeatmap] = useState(true);
+  const activeRequest = useRef(null);
   const [status, setStatus] = useState({ pending: false, error: '' });
   const route = data?.routes.find((item) => item.id === selected);
   const detail = route?.checkpoints[checkpoint];
@@ -39,26 +40,34 @@ function App() {
 
   function update(event) {
     const { name, value } = event.target;
+    activeRequest.current?.abort();
+    setData(null);
+    setStatus({ pending: false, error: '' });
     setForm((previous) => ({ ...previous, [name]: value }));
   }
 
   async function submit(event) {
     event.preventDefault();
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
+    setData(null);
     setStatus({ pending: true, error: '' });
     try {
       const response = await fetch('/api/trip/', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: request.signal,
         body: JSON.stringify({ ...form, departure: new Date(form.departure).toISOString(),
           load: Number(form.load), spacing: Number(form.spacing) }),
       });
       const result = await response.json();
+      if (request.signal.aborted) return;
       if (!response.ok) throw new Error(result.error || 'Trip analysis failed.');
       setData(result);
       chooseRoute(result.recommended ?? result.routes[0].id);
       setHour(0);
       setStatus({ pending: false, error: '' });
     } catch (error) {
-      setStatus({ pending: false, error: error.message });
+      if (!request.signal.aborted) setStatus({ pending: false, error: error.message });
     }
   }
 

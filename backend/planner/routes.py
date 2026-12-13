@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, floor, radians, sin, sqrt
 
 
 @dataclass(frozen=True)
@@ -85,3 +85,18 @@ def route_interval(route, vertex_miles, start, end):
     interior = [point for miles, point in zip(vertex_miles, route.points)
                 if start_miles < miles < end_miles]
     return [start_point, *interior, end_point]
+
+
+def forecast_cells(routes):
+    cell_size = 0.2
+    neighbors = ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1))
+    indices = set()
+    for route in routes:
+        checkpoints, _ = checkpoint_locations(route, 10)
+        for _, (lon, lat), _ in checkpoints:
+            x, y = floor(lon / cell_size), floor(lat / cell_size)
+            indices.update((x + dx, y + dy) for dx, dy in neighbors)
+    return [
+        tuple(round(value * cell_size, 3) for value in (x, y, x + 1, y + 1))
+        for x, y in sorted(indices)
+    ]

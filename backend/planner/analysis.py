@@ -1,19 +1,16 @@
 from datetime import timedelta
 
 from .risk import LEVELS, classify, recommend
-from .routes import checkpoint_locations, mock_routes, route_interval
+from .routes import checkpoint_locations, forecast_cells, mock_routes, route_interval
 from .weather import forecast_reader
 
 
 def analyze(origin, destination, departure, load, spacing, live_weather):
     routes = mock_routes(origin, destination)
     profiles = [checkpoint_locations(route, spacing) for route in routes]
-    heat_points = list(dict.fromkeys(
-        (round(lon + offset, 3), round(lat, 3))
-        for route in routes
-        for lon, lat in route.points
-        for offset in (-0.13, 0, 0.13)
-    ))
+    heat_cells = forecast_cells(routes)
+    heat_points = [((west + east) / 2, (south + north) / 2)
+                   for west, south, east, north in heat_cells]
     weather_points = [point for checkpoints, _ in profiles for _, point, _ in checkpoints]
     last_eta = max(checkpoints[-1][2] for checkpoints, _ in profiles)
     forecast, source = forecast_reader(heat_points + weather_points, departure,
@@ -36,11 +33,12 @@ def analyze(origin, destination, departure, load, spacing, live_weather):
         unknown = 0.0
         for index_at_start, (start, end) in enumerate(zip(positions, positions[1:])):
             risks = [checkpoint["risk"] for checkpoint in checkpoints[index_at_start:index_at_start + 2]]
-            risk = None if None in risks else max(risks)
+            incomplete = None in risks
+            risk = 4 if 4 in risks else None if incomplete else max(risks)
             length = end[0] - start[0]
-            if risk is None:
+            if incomplete:
                 unknown += length
-            else:
+            if risk is not None:
                 mileage[risk] += length
             segments.append({"risk": risk, "points": route_interval(route, vertex_miles, start, end)})
 
@@ -65,5 +63,7 @@ def analyze(origin, destination, departure, load, spacing, live_weather):
         frames.append({"time": when.isoformat(), "risks": risks})
 
     recommended, reason = recommend(summaries)
+    if source == "Weather unavailable":
+        reason = "Live weather is unavailable. Try again to get a route recommendation."
     return {"routes": summaries, "recommended": recommended, "reason": reason,
-            "heatPoints": heat_points, "frames": frames, "weatherSource": source}
+            "heatCells": heat_cells, "frames": frames, "weatherSource": source}

@@ -29,7 +29,7 @@ Open the local URL printed by Vite. Select **Compare routes**. The default locat
 | Service | Behavior |
 |---|---|
 | TomTom Geocoding and Routing | Local fixtures for the demo corridor. No TomTom requests or API key. Path geometry and travel speeds are simulated. |
-| Open-Meteo | Live hourly forecast on trip submission. A provider failure falls back to a clearly labeled simulated forecast. An incomplete live forecast is shown as unknown. The slider uses the forecast data already returned to the browser. |
+| Open-Meteo | Live hourly forecast on trip submission. A provider failure shows weather as unavailable and suppresses the recommendation. Missing forecast samples are shown as unknown. Simulated weather is available with `LIVE_WEATHER=0`. The slider uses the forecast data already returned to the browser. |
 | OpenFreeMap | Live vector basemap. If the style cannot load, route overlays can be displayed on a plain background. |
 
 To run without requests to either external service, start Django with `LIVE_WEATHER=0` and Vite with `VITE_LIVE_BASEMAP=0`. Vite proxies trip requests to the local Django server.
@@ -39,5 +39,5 @@ To run without requests to either external service, start Django with `LIVE_WEAT
 - Checkpoints are spaced by route distance, with the origin and destination included. ETAs derive from the simulated speed for each leg of the fixture.
 - Wind uses the forecast at the start of the hour containing the checkpoint ETA. Liquid rain, including showers, and snowfall use the corresponding hourly totals ending at the next hour. Requests use UTC and imperial weather units.
 - The most severe condition determines checkpoint risk, after applying the wind and payload overrides. Shared precipitation thresholds use the higher severity. The strict No Travel cutoffs apply above 1 in/hr of rain or 3 in/hr of snow.
-- Each segment inherits its worse endpoint risk. Missing weather marks the segment unknown. Routes with unknown or No Travel miles stay visible and are excluded from recommendation.
-- Eligible routes are sorted by Severe miles, High miles, distance-weighted mean risk, and drive time. The forecast slider starts at departure and changes the corridor overlay independently of the ETA-based ranking.
+- Each segment inherits its worse endpoint risk. A segment with missing weather counts toward unknown mileage. A known No Travel warning remains visible even when the other endpoint is missing. Routes with unknown or No Travel miles stay visible and are excluded from recommendation.
+- Eligible routes are sorted by Severe miles, High miles, distance-weighted mean risk, and drive time. The forecast slider starts at departure and changes the color of each corridor cell based on its forecast risk, independently of the ETA-based ranking.

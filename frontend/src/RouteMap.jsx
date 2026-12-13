@@ -21,15 +21,8 @@ function addLayers(map) {
     map.addSource(id, { type: 'geojson', data: empty });
   }
   map.addLayer({
-    id: 'weather', source: 'weather', type: 'heatmap',
-    paint: {
-      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 5, 25, 9, 65],
-      'heatmap-weight': ['interpolate', ['linear'], ['get', 'risk'], 0, 0.12, 4, 1],
-      'heatmap-opacity': 0.69,
-      'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'],
-        0, 'rgba(13,150,138,0)', 0.22, '#39c0a5', 0.43, '#edc357',
-        0.65, '#f18245', 0.84, '#e75067', 1, '#862952'],
-    },
+    id: 'weather', source: 'weather', type: 'fill',
+    paint: { 'fill-color': color, 'fill-opacity': 0.38 },
   });
   map.addLayer({
     id: 'route-casing', source: 'routes', type: 'line',
@@ -117,10 +110,11 @@ export default function RouteMap({ result, selected, hour, heatmap, onSelect, on
   }, [ready, result]);
 
   useEffect(() => {
-    if (!result || !ready) return;
+    if (!ready) return;
     const map = instance.current;
-    const route = result.routes.find((item) => item.id === selected);
-    map.getSource('routes').setData(features(result.routes.flatMap((item) =>
+    const routes = result?.routes ?? [];
+    const route = routes.find((item) => item.id === selected);
+    map.getSource('routes').setData(features(routes.flatMap((item) =>
       item.segments.map((segment) => feature('LineString', segment.points,
         { id: item.id, risk: segment.risk ?? -1, selected: Number(item.id === selected) })))));
     map.getSource('checkpoints').setData(features((route?.checkpoints ?? []).map((checkpoint, index) =>
@@ -128,11 +122,11 @@ export default function RouteMap({ result, selected, hour, heatmap, onSelect, on
   }, [ready, result, selected]);
 
   useEffect(() => {
-    if (!result || !ready) return;
-    const frame = result.frames[hour];
-    const points = heatmap ? result.heatPoints.flatMap((point, index) =>
-      frame.risks[index] == null ? [] : [feature('Point', point, { risk: frame.risks[index] })]) : [];
-    instance.current.getSource('weather').setData(features(points));
+    if (!ready) return;
+    const cells = result && heatmap ? result.heatCells.map(([west, south, east, north], index) =>
+      feature('Polygon', [[[west, south], [east, south], [east, north], [west, north],
+        [west, south]]], { risk: result.frames[hour].risks[index] ?? -1 })) : [];
+    instance.current.getSource('weather').setData(features(cells));
   }, [ready, result, hour, heatmap]);
 
   return <div className="map-wrap">
