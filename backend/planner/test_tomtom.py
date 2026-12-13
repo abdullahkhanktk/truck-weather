@@ -55,7 +55,16 @@ class TomTomTripTests(SimpleTestCase):
         result = response.json()
         self.assertEqual(result["routingProvider"], "tomtom")
         self.assertEqual(len(result["routes"]), 3)
-        self.assertEqual(len({tuple(map(tuple, route["points"])) for route in result["routes"]}), 3)
+        geometries = set()
+        for route in result["routes"]:
+            self.assertNotIn("points", route)
+            segments = route["segments"]
+            self.assertEqual(segments[0]["points"][0], route["checkpoints"][0]["point"])
+            self.assertEqual(segments[-1]["points"][-1], route["checkpoints"][-1]["point"])
+            for left, right in zip(segments, segments[1:]):
+                self.assertEqual(left["points"][-1], right["points"][0])
+            geometries.add(tuple(tuple(point) for segment in segments for point in segment["points"]))
+        self.assertEqual(len(geometries), 3)
         self.assertEqual(transport.call_count, 3)
         origin, destination, routing = [urlsplit(call.args[0].full_url) for call in transport.call_args_list]
         self.assertTrue(origin.path.endswith("/Chicago%2C%20IL.json"))

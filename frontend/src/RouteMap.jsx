@@ -103,8 +103,12 @@ export default function RouteMap({ result, selected, hour, heatmap, onSelect, on
   useEffect(() => {
     if (!result || !ready) return;
     const bounds = new maplibregl.LngLatBounds();
-    result.routes.forEach((route) => route.points.forEach((point) => bounds.extend(point)));
-    instance.current.fitBounds(bounds, { padding: 50, duration: 450, maxZoom: 10 });
+    for (const route of result.routes) {
+      for (const segment of route.segments) {
+        for (const point of segment.points) bounds.extend(point);
+      }
+    }
+    if (!bounds.isEmpty()) instance.current.fitBounds(bounds, { padding: 50, duration: 450, maxZoom: 10 });
   }, [ready, result]);
 
   useEffect(() => {

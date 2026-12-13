@@ -45,7 +45,7 @@ def analyze(origin, destination, departure, load, spacing, live_weather, routes=
 
         total, _, seconds = positions[-1]
         summaries.append({
-            "id": index + 1, "name": route.name, "points": route.points, "seconds": round(seconds),
+            "id": index + 1, "name": route.name, "seconds": round(seconds),
             "miles": round(total, 2), "checkpoints": checkpoints, "segments": segments,
             "mileage": [round(value, 2) for value in mileage], "unknown": round(unknown, 2),
             "eligible": unknown == 0 and mileage[4] == 0,
