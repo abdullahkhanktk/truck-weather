@@ -29,7 +29,7 @@ Open the local URL printed by Vite. Select **Compare routes**. The default locat
 | Service | Behavior |
 |---|---|
 | TomTom Geocoding and Routing | Local fixtures for the demo corridor. No TomTom requests or API key. Path geometry and travel speeds are simulated. |
-| Open-Meteo | Live hourly forecast on trip submission. A provider failure shows weather as unavailable and suppresses the recommendation. Missing forecast samples are shown as unknown. Simulated weather is available with `LIVE_WEATHER=0`. The slider uses the forecast data already returned to the browser. |
+| Open-Meteo | Live hourly forecast on trip submission. Successful location forecasts are cached for five minutes. If a forecast batch fails, the app keeps other batches and marks missing samples as unknown. A total outage withholds the recommendation. Simulated weather is available with `LIVE_WEATHER=0`. The slider uses the forecast data already returned to the browser. |
 | OpenFreeMap | Live vector basemap. If the style cannot load, route overlays can be displayed on a plain background. |
 
 To run without requests to either external service, start Django with `LIVE_WEATHER=0` and Vite with `VITE_LIVE_BASEMAP=0`. Vite proxies trip requests to the local Django server.
@@ -37,7 +37,32 @@ To run without requests to either external service, start Django with `LIVE_WEAT
 ## Risk and ETA assumptions
 
 - Checkpoints are spaced by route distance, with the origin and destination included. ETAs derive from the simulated speed for each leg of the fixture.
-- Wind uses the forecast at the start of the hour containing the checkpoint ETA. Liquid rain, including showers, and snowfall use the corresponding hourly totals ending at the next hour. Requests use UTC and imperial weather units.
-- The most severe condition determines checkpoint risk, after applying the wind and payload overrides. Shared precipitation thresholds use the higher severity. The strict No Travel cutoffs apply above 1 in/hr of rain or 3 in/hr of snow.
+- Enter a departure in the selected time zone. The app rejects skipped and repeated daylight saving times, calculates in UTC, and displays ETAs in the selected zone. Wind uses the forecast at the start of the hour containing the checkpoint ETA. Liquid rain, including showers, and snowfall use the corresponding hourly totals ending at the next hour. Requests use UTC and imperial weather units.
+- The most severe condition determines checkpoint risk after applying the wind and payload overrides. Wind uses continuous cutoffs at 25, 35, 45, and 55 mph. Rain and showers are added as decimal values before classification. Shared precipitation thresholds use the higher severity. The strict No Travel cutoffs apply above 1 in/hr of rain or 3 in/hr of snow.
 - Each segment inherits its worse endpoint risk. A segment with missing weather counts toward unknown mileage. A known No Travel warning remains visible even when the other endpoint is missing. Routes with unknown or No Travel miles stay visible and are excluded from recommendation.
 - Eligible routes are sorted by Severe miles, High miles, distance-weighted mean risk, and drive time. The forecast slider starts at departure and changes the color of each corridor cell based on its forecast risk, independently of the ETA-based ranking.
+
+
+## Regression checks
+
+```sh
+.venv/bin/python backend/manage.py check
+.venv/bin/python backend/manage.py test planner
+cd frontend
+pnpm build
+```
+
+The tests cover thresholds, ranking, checkpoint ETAs, forecast failures, cache reuse, provider throttling, and input validation. They use local data.
+
+## Production setup
+
+Build the frontend with `pnpm build` and run Django with a production WSGI server. The example below uses Gunicorn and Caddy on one host.
+
+- Install Gunicorn into the Python environment and set `DJANGO_PRODUCTION=1`, `DJANGO_ALLOWED_HOSTS` to the public hostname, and `DJANGO_SECRET_KEY` to a generated secret stored outside Git.
+- From `backend/`, run `../.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 1 --threads 4`.
+- Set `WEATHERROUTE_DOMAIN` to the public hostname and `WEATHERROUTE_FRONTEND` to the absolute path to `frontend/dist`. Use `deploy/Caddyfile` for TLS, static files, and same-origin forwarding of `/api/*` to Django.
+- Run `manage.py check --deploy` with the production environment set and confirm the public URL can analyze the demo trip over HTTPS.
+
+The example enables HSTS for the app hostname. Enable HSTS for subdomains or preload only if appropriate for the deployed domain.
+
+The forecast cache, coalescing lock, and 480-location-per-minute budget are process-local. The example uses one worker so requests share them. A multi-worker or multi-host deployment would need shared caching and quota enforcement. An Open-Meteo HTTP 429 pauses upstream requests for at least one minute. TomTom routing and geocoding use the local demo fixtures.
