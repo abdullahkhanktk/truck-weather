@@ -69,12 +69,15 @@ export default function RouteMap({ result, selected, hour, heatmap, onSelect, on
     let map;
     async function initialize() {
       let style = localStyle;
-      try {
-        const response = await fetch('https://tiles.openfreemap.org/styles/positron', { signal: abort.signal });
-        if (!response.ok) throw new Error('Basemap unavailable');
-        style = await response.json();
-      } catch {
-        if (abort.signal.aborted) return;
+      if (import.meta.env.VITE_LIVE_BASEMAP !== '0') {
+        try {
+          const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(6000)]);
+          const response = await fetch('https://tiles.openfreemap.org/styles/liberty', { signal });
+          if (!response.ok) throw new Error('Basemap unavailable');
+          style = await response.json();
+        } catch {
+          if (abort.signal.aborted) return;
+        }
       }
       if (abort.signal.aborted) return;
       try {

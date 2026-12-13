@@ -12,7 +12,12 @@ class Route:
 # Longitude, latitude. Fictional paths and travel speeds for the demo corridor.
 CHICAGO = (-87.6298, 41.8781)
 INDIANAPOLIS = (-86.1581, 39.7684)
-LOCATIONS = {"chicago": CHICAGO, "indianapolis": INDIANAPOLIS}
+LOCATIONS = {
+    "chicago": ("chicago", "chicago, il", "chicago, illinois",
+                "233 s wacker dr, chicago, il"),
+    "indianapolis": ("indianapolis", "indianapolis, in", "indianapolis, indiana",
+                     "200 s capitol ave, indianapolis, in"),
+}
 ROUTES = (
     Route("Via I-65", (CHICAGO, (-87.38, 41.59), (-87.30, 41.19),
                        (-87.01, 40.76), (-86.86, 40.42), (-86.46, 40.06),
@@ -27,7 +32,8 @@ ROUTES = (
 
 
 def normalize_location(value):
-    return value.partition(",")[0].strip().casefold()
+    query = ", ".join(" ".join(part.casefold().split()) for part in value.split(","))
+    return next((city for city, names in LOCATIONS.items() if query in names), None)
 
 
 def mock_routes(origin, destination):
