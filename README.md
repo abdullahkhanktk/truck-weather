@@ -1,10 +1,12 @@
 # WeatherRoute
 
-A weather-aware truck route planner for the full stack assessment. Compare up to three truck routes, estimate weather exposure at checkpoint ETAs, and see how conditions change across a 48-hour corridor forecast. Use live TomTom routing or the Chicago–Indianapolis demo fixtures.
+A weather-aware truck route planner for the full stack assessment. Compare up to three truck routes, estimate weather exposure at checkpoint ETAs, and see how conditions change across a 48-hour corridor forecast.
 
 ## Run locally
 
-Use Python 3.12+ and Node 22+.
+Use Python 3.12+, Node 22.12+, and pnpm.
+
+Add your key to the Git-ignored file `backend/.env` as `TOMTOM_API_KEY=your_key_here`. Enable **Geocoding API** and **Routing API** on the key. A Django server environment variable with the same name takes precedence.
 
 In one terminal, start Django.
 
@@ -18,23 +20,11 @@ In a second terminal, start React.
 
 ```sh
 cd frontend
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL printed by Vite. Select **Compare routes**. The default Django command uses mock mode. The default locations work in either direction. The mock address lookup also recognizes `233 S Wacker Dr, Chicago, IL` and `200 S Capitol Ave, Indianapolis, IN` as demo locations. Select a route card to focus that route and choose a checkpoint on the map or in the dropdown to see its ETA and weather.
-
-## Enable live TomTom
-
-Add your key to the Git-ignored file `backend/.env` as `TOMTOM_API_KEY=your_key_here`. The key needs **Geocoding API** and **Routing API** access. An environment variable with the same name takes precedence. Keep the key on the Django server.
-
-Restart Django in live mode.
-
-```sh
-ROUTING_PROVIDER=tomtom .venv/bin/python backend/manage.py runserver 127.0.0.1:8000
-```
-
-Enter U.S. cities or addresses and submit a trip. The app asks for one primary route and two distinct alternatives. Some trips have fewer available alternatives, so the app shows the routes returned. Restart Django with `ROUTING_PROVIDER=mock` to use the fixtures again. Mock mode is the default and is labeled in the header.
+Open the local URL printed by Vite. Enter U.S. cities or addresses and select **Compare routes**. Chicago, IL to Indianapolis, IN is a verified example that has returned three distinct truck routes. The app requests a primary route and two alternatives and displays the available routes if fewer are returned. Select a route card and choose a checkpoint to see its estimated arrival and weather.
 
 TomTom routes are kept in memory for five minutes for the same origin, destination, departure time, and load. Changing checkpoint spacing reuses those routes and recalculates checkpoint weather and risk.
 
@@ -42,16 +32,16 @@ TomTom routes are kept in memory for five minutes for the same origin, destinati
 
 | Service | Behavior |
 |---|---|
-| TomTom Geocoding and Routing | Live mode uses TomTom Maps Geocoding and truck routing. Mock mode uses demo coordinates, paths, and speeds locally. |
-| Open-Meteo | Live hourly forecast on trip submission. Successful location forecasts are cached for five minutes. If a forecast batch fails, the app keeps other batches and marks missing samples as unknown. A total outage withholds the recommendation. Simulated weather is available with `LIVE_WEATHER=0`. The slider uses the forecast data already returned to the browser. |
+| TomTom Geocoding and Routing | TomTom Maps resolves U.S. locations and calculates truck routes. |
+| Open-Meteo | Live hourly forecast on trip submission. Successful location forecasts are cached for five minutes. If a forecast batch fails, the app keeps other batches and marks missing samples as unknown. A total outage withholds the recommendation. The slider uses the forecast data already returned to the browser. |
 | OpenFreeMap | Live vector basemap. If the style cannot load, route overlays can be displayed on a plain background. |
 
-To run without requests to either external service, start Django with `LIVE_WEATHER=0` and Vite with `VITE_LIVE_BASEMAP=0`. Vite proxies trip requests to the local Django server.
+Vite proxies trip requests to the local Django server. Set `VITE_LIVE_BASEMAP=0` to use a plain map background during local map checks.
 
 ## Risk and ETA assumptions
 
-- Checkpoints are spaced by route distance, with the origin and destination included. Live ETAs use TomTom’s cumulative route timing. The app interpolates between provider progress points along the polyline. Mock ETAs use simulated leg speeds.
-- Live routing assumes a 35,000 lb empty tractor-trailer, 4.11 m height, 2.6 m width, and 21.64 m length. The payload is added to the empty weight for routing. Weather risk rules use the entered payload. For departures already past, TomTom estimates travel time using its current routing conditions and the app applies that duration to the entered departure.
+- Checkpoints are spaced by route distance, with the origin and destination included. ETAs use TomTom’s cumulative route timing. The app interpolates between provider progress points along the polyline.
+- Routing assumes a 35,000 lb empty tractor-trailer, 4.11 m height, 2.6 m width, and 21.64 m length. The payload is added to the empty weight for routing. Weather risk rules use the entered payload. For departures already past, TomTom estimates travel time using its current routing conditions and the app applies that duration to the entered departure.
 - Enter a departure in the selected time zone. The app rejects skipped and repeated daylight saving times, calculates in UTC, and displays ETAs in the selected zone. Wind uses the forecast at the start of the hour containing the checkpoint ETA. Liquid rain, including showers, and snowfall use the corresponding hourly totals ending at the next hour. Requests use UTC and imperial weather units.
 - The most severe condition determines checkpoint risk after applying the wind and payload overrides. Wind uses continuous cutoffs at 25, 35, 45, and 55 mph. Rain and showers are added as decimal values before classification. Shared precipitation thresholds use the higher severity. The strict No Travel cutoffs apply above 1 in/hr of rain or 3 in/hr of snow.
 - Each segment inherits its worse endpoint risk. A segment with missing weather counts toward unknown mileage. A known No Travel warning remains visible even when the other endpoint is missing. Routes with unknown or No Travel miles stay visible and are excluded from recommendation.
@@ -67,7 +57,7 @@ cd frontend
 pnpm build
 ```
 
-The tests cover thresholds, ranking, checkpoint ETAs, forecast failures, cache reuse, provider throttling, and input validation. They use local data, including representative TomTom responses.
+The tests cover thresholds, ranking, checkpoint ETAs, forecast failures, cache reuse, provider throttling, and input validation. Provider fixtures are used only by tests. The regression suite runs without credentials or external API requests.
 
 ## Production setup
 
@@ -80,4 +70,4 @@ Build the frontend with `pnpm build` and run Django with a production WSGI serve
 
 The example enables HSTS for the app hostname. Enable HSTS for subdomains or preload only if appropriate for the deployed domain.
 
-The route and forecast caches, forecast coalescing lock, and 480-location-per-minute budget are process-local. The example uses one worker so requests share them. A multi-worker or multi-host deployment would need shared caching and quota enforcement. An Open-Meteo HTTP 429 pauses upstream requests for at least one minute. To enable TomTom on the hosted server, set `ROUTING_PROVIDER=tomtom` and provide the key through the server environment.
+The route and forecast caches, forecast coalescing lock, and 480-location-per-minute budget are process-local. The example uses one worker so requests share them. A multi-worker or multi-host deployment would need shared caching and quota enforcement. An Open-Meteo HTTP 429 pauses upstream requests for at least one minute. Provide `TOMTOM_API_KEY` through the hosted server environment.

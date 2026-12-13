@@ -1,5 +1,5 @@
 from django.urls import path
 
-from planner.views import configuration, trip
+from planner.views import trip
 
-urlpatterns = [path("api/config/", configuration), path("api/trip/", trip)]
+urlpatterns = [path("api/trip/", trip)]

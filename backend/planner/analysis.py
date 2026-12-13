@@ -1,24 +1,31 @@
 from datetime import timedelta
 
 from .risk import LEVELS, classify, recommend
-from .routes import checkpoint_locations, forecast_cells, mock_routes, route_interval
+from .routes import checkpoint_locations, forecast_cells, route_interval, route_profile
 from .weather import forecast_reader
 
 
-def analyze(origin, destination, departure, load, spacing, live_weather, routes=None):
-    if routes is None:
-        routes = mock_routes(origin, destination)
-    profiles = [checkpoint_locations(route, spacing) for route in routes]
-    heat_cells = forecast_cells(routes)
+def analyze(routes, departure, load, spacing):
+    profiles = [route_profile(route) for route in routes]
+    positions_by_route = [
+        checkpoint_locations(route, spacing, profile)[0]
+        for route, profile in zip(routes, profiles, strict=True)
+    ]
+    corridor = positions_by_route if spacing == 10 else [
+        checkpoint_locations(route, 10, profile)[0]
+        for route, profile in zip(routes, profiles, strict=True)
+    ]
+    heat_cells = forecast_cells(corridor)
     heat_points = [((west + east) / 2, (south + north) / 2)
                    for west, south, east, north in heat_cells]
-    weather_points = [point for checkpoints, _ in profiles for _, point, _ in checkpoints]
-    last_eta = max(checkpoints[-1][2] for checkpoints, _ in profiles)
+    weather_points = [point for checkpoints in positions_by_route for _, point, _ in checkpoints]
+    last_eta = max(checkpoints[-1][2] for checkpoints in positions_by_route)
     forecast, source = forecast_reader(weather_points + heat_points, departure,
-                                       departure + timedelta(seconds=max(last_eta, 48 * 3600)),
-                                       live_weather)
+                                       departure + timedelta(seconds=max(last_eta, 48 * 3600)))
     summaries = []
-    for index, (route, (positions, vertex_miles)) in enumerate(zip(routes, profiles)):
+    for index, (route, positions, (vertex_miles, _)) in enumerate(
+        zip(routes, positions_by_route, profiles, strict=True)
+    ):
         checkpoints = []
         for miles, point, elapsed in positions:
             eta = departure + timedelta(seconds=round(elapsed))
@@ -49,8 +56,8 @@ def analyze(origin, destination, departure, load, spacing, live_weather, routes=
             "miles": round(total, 2), "checkpoints": checkpoints, "segments": segments,
             "mileage": [round(value, 2) for value in mileage], "unknown": round(unknown, 2),
             "eligible": unknown == 0 and mileage[4] == 0,
-            "severe": round(mileage[3], 2), "high": round(mileage[2], 2),
-            "average": round(sum(level * miles for level, miles in enumerate(mileage)) / total, 4)
+            "severe": mileage[3], "high": mileage[2],
+            "average": sum(level * miles for level, miles in enumerate(mileage)) / total
                        if unknown == 0 else None,
         })
 

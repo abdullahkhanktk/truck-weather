@@ -10,6 +10,7 @@ from django.test import SimpleTestCase
 
 from . import tomtom
 from .routes import checkpoint_locations, route_profile
+from .test_fixtures import benign_forecast
 
 
 def route_payload(mid_lat):
@@ -36,13 +37,13 @@ class TomTomTripTests(SimpleTestCase):
     def setUp(self):
         caches["routes"].clear()
         self.addCleanup(caches["routes"].clear)
+        self.enterContext(patch("planner.analysis.forecast_reader", side_effect=benign_forecast))
         self.trip = {"origin": "Chicago, IL", "destination": "Indianapolis, IN", "spacing": 10,
                      "load": 32000, "departure": (datetime.now(UTC) + timedelta(hours=1)).isoformat()}
 
     def submit(self, routes):
         responses = [geocoded(-87.6), geocoded(-87.4), {"routes": routes}]
-        with patch.dict("os.environ", {"ROUTING_PROVIDER": "tomtom", "LIVE_WEATHER": "0"}), \
-                patch.object(tomtom, "api_key", return_value="offline-fixture"), \
+        with patch.object(tomtom, "api_key", return_value="offline-fixture"), \
                 patch.object(tomtom, "urlopen", side_effect=[
                     io.StringIO(json.dumps(data)) for data in responses
                 ]) as transport:
@@ -53,7 +54,6 @@ class TomTomTripTests(SimpleTestCase):
         response, transport = self.submit([route_payload(latitude) for latitude in (41.81, 41.82, 41.83)])
         self.assertEqual(response.status_code, 200)
         result = response.json()
-        self.assertEqual(result["routingProvider"], "tomtom")
         self.assertEqual(len(result["routes"]), 3)
         geometries = set()
         for route in result["routes"]:
@@ -85,8 +85,7 @@ class TomTomTripTests(SimpleTestCase):
 
     def test_spacing_change_reuses_route_but_recalculates_checkpoints(self):
         responses = [geocoded(-87.6), geocoded(-87.4), {"routes": [route_payload(41.81)]}]
-        with patch.dict("os.environ", {"ROUTING_PROVIDER": "tomtom", "LIVE_WEATHER": "0"}), \
-                patch.object(tomtom, "api_key", return_value="offline-fixture"), \
+        with patch.object(tomtom, "api_key", return_value="offline-fixture"), \
                 patch.object(tomtom, "urlopen", side_effect=[
                     io.StringIO(json.dumps(item)) for item in responses
                 ]) as transport:
@@ -128,8 +127,7 @@ class TomTomTripTests(SimpleTestCase):
 
     def test_provider_failure_does_not_expose_request_url_or_key(self):
         error = HTTPError("https://api.tomtom.com/path?key=offline-fixture", 403, "denied", {}, None)
-        with patch.dict("os.environ", {"ROUTING_PROVIDER": "tomtom"}), \
-                patch.object(tomtom, "api_key", return_value="offline-fixture"), \
+        with patch.object(tomtom, "api_key", return_value="offline-fixture"), \
                 patch.object(tomtom, "urlopen", side_effect=error):
             response = self.client.post("/api/trip/", self.trip, content_type="application/json")
         self.assertEqual(response.status_code, 503)
@@ -137,22 +135,12 @@ class TomTomTripTests(SimpleTestCase):
         self.assertNotIn("offline-fixture", response.content.decode())
         self.assertNotIn("https://", response.content.decode())
 
-    def test_missing_key_does_not_send_requests_or_switch_to_mock(self):
-        with patch.dict("os.environ", {"ROUTING_PROVIDER": "tomtom"}), \
-                patch.object(tomtom, "api_key", return_value=""), \
+    def test_missing_key_does_not_send_requests(self):
+        with patch.object(tomtom, "api_key", return_value=""), \
                 patch.object(tomtom, "urlopen") as transport:
             response = self.client.post("/api/trip/", self.trip, content_type="application/json")
         self.assertEqual(response.status_code, 503)
         self.assertIn("TOMTOM_API_KEY", response.json()["error"])
-        transport.assert_not_called()
-
-    def test_mock_and_config_need_no_tomtom_calls(self):
-        with patch.dict("os.environ", {"ROUTING_PROVIDER": "mock", "LIVE_WEATHER": "0"}), \
-                patch.object(tomtom, "urlopen") as transport:
-            self.assertEqual(self.client.get("/api/config/").json(), {"routingProvider": "mock"})
-            result = self.client.post("/api/trip/", self.trip, content_type="application/json").json()
-        self.assertEqual(result["routingProvider"], "mock")
-        self.assertEqual(len(result["routes"]), 3)
         transport.assert_not_called()
 
     def test_summary_only_progress_fallback_uses_provider_totals(self):

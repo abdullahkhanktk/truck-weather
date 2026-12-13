@@ -16,7 +16,6 @@ button:disabled { cursor: wait; opacity: .75; }
 .top { display: flex; align-items: center; gap: 11px; min-height: 64px; padding: 12px clamp(16px, 4vw, 56px); background: #11283a; color: white; }
 .mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #1e8c7d; font-size: 23px; font-weight: 650; }
 .wordmark { font-size: 19px; font-weight: 750; letter-spacing: -.035em; }
-.mode { margin-left: auto; color: #d1e5e4; font-size: 13px; }
 main { max-width: 1530px; margin: auto; display: grid; grid-template-columns: minmax(285px, 335px) minmax(0, 1fr); align-items: start; gap: 18px; padding: clamp(14px, 3vw, 30px); }
 .panel { background: white; border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 4px 18px #11283a09; overflow: hidden; }
 .planner { padding: 24px; }

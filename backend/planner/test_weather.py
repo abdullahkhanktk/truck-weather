@@ -10,7 +10,8 @@ from django.test import SimpleTestCase
 from . import weather
 from .analysis import analyze
 from .risk import classify, recommend
-from .routes import ROUTES, Route, checkpoint_locations
+from .routes import checkpoint_locations, route_profile
+from .test_fixtures import ROUTES, fixture_route
 
 DEPARTURE = datetime(2026, 1, 10, 12, 20, tzinfo=UTC)
 POINT = ROUTES[0].points[0]
@@ -28,7 +29,7 @@ class ForecastTests(SimpleTestCase):
 
     def test_combined_rain_and_hour_alignment(self):
         with patch.object(weather, "forecast_table", return_value={weather.point_key(POINT): SAMPLES}):
-            forecast, _ = weather.forecast_reader([POINT], DEPARTURE, DEPARTURE, True)
+            forecast, _ = weather.forecast_reader([POINT], DEPARTURE, DEPARTURE)
         sample = forecast(POINT, DEPARTURE)
         self.assertEqual(sample, (12, 0.1, 0))
         self.assertEqual(classify(*sample, 30000), 1)
@@ -40,7 +41,7 @@ class ForecastTests(SimpleTestCase):
                 samples = SAMPLES | {"2026-01-10T13:00": (40, value, 0, 0)}
                 with patch.object(weather, "forecast_table",
                                   return_value={weather.point_key(POINT): samples}):
-                    forecast, _ = weather.forecast_reader([POINT], DEPARTURE, DEPARTURE, True)
+                    forecast, _ = weather.forecast_reader([POINT], DEPARTURE, DEPARTURE)
                 self.assertIsNone(forecast(POINT, DEPARTURE))
 
     def test_failed_batch_preserves_success_and_only_retries_missing_locations(self):
@@ -112,9 +113,9 @@ class ForecastTests(SimpleTestCase):
             now.return_value = 160
             self.assertTrue(weather.reserve_batch(2))
 
-    def test_total_outage_does_not_recommend_demo_weather(self):
+    def test_total_outage_withholds_recommendation(self):
         with patch.object(weather, "fetch_batch", side_effect=URLError("offline")):
-            result = analyze("Chicago", "Indianapolis", DEPARTURE, 32000, 25, True)
+            result = analyze(ROUTES, DEPARTURE, 32000, 25)
         self.assertEqual(result["weatherSource"], "Weather unavailable")
         self.assertIsNone(result["recommended"])
 
@@ -123,7 +124,7 @@ class ForecastTests(SimpleTestCase):
             return (60, 0, 0) if when == DEPARTURE else None
 
         with patch("planner.analysis.forecast_reader", return_value=(reader, "Open-Meteo")):
-            result = analyze("Chicago", "Indianapolis", DEPARTURE, 32000, 25, True)
+            result = analyze(ROUTES, DEPARTURE, 32000, 25)
         self.assertIsNone(result["recommended"])
         for route in result["routes"]:
             self.assertEqual(route["mileage"][4], 25)
@@ -157,7 +158,7 @@ class ScoringTests(SimpleTestCase):
             self.assertEqual(recommend([worst, best | {"eligible": False}])[0], 2)
 
     def test_checkpoints_and_final_mileage_use_cumulative_geometry(self):
-        short = Route("Short", ((-87.6, 41.8), (-87.59, 41.8)), (30,))
+        short = fixture_route("Short", ((-87.6, 41.8), (-87.59, 41.8)), (30,))
         for route in (*ROUTES, short):
             for spacing in (10, 25, 50):
                 rows, _ = checkpoint_locations(route, spacing)
@@ -169,8 +170,10 @@ class ScoringTests(SimpleTestCase):
         def reader(_point, when):
             return (35 if when >= DEPARTURE + timedelta(minutes=90) else 12, 0, 0)
 
-        with patch("planner.analysis.forecast_reader", return_value=(reader, "Open-Meteo")):
-            result = analyze("Chicago", "Indianapolis", DEPARTURE, 32000, 25, True)
+        with patch("planner.analysis.forecast_reader", return_value=(reader, "Open-Meteo")), \
+                patch("planner.analysis.route_profile", wraps=route_profile) as profile:
+            result = analyze(ROUTES, DEPARTURE, 32000, 25)
+        self.assertEqual(profile.call_count, len(ROUTES))
         for fixture, route in zip(ROUTES, result["routes"], strict=True):
             rows, _ = checkpoint_locations(fixture, 25)
             expected = sum(b[0] - a[0] for a, b in zip(rows, rows[1:]) if round(b[2]) >= 5400)
