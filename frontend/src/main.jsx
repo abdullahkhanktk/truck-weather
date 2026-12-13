@@ -1,12 +1,13 @@
-import React, { useRef, useState } from 'react';
+import React, { lazy, Suspense, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import RouteMap, { colors, levels } from './RouteMap.jsx';
+import { colors, levels, unknown } from './riskColors.js';
 import './styles.css';
 
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric',
-  hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-const dateText = (value) => formatter.format(new Date(value));
+const RouteMap = lazy(() => import('./RouteMap.jsx'));
+const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const departureZones = [...new Set([browserZone, 'America/Chicago', 'America/Indiana/Indianapolis', 'UTC'])];
+const zoneLabel = (zone) => zone.replaceAll('_', ' ');
+
 const clock = (seconds) => {
   const minutes = Math.round(seconds / 60);
   return Math.floor(minutes / 60) + ' hr ' + minutes % 60 + ' min';
@@ -14,14 +15,13 @@ const clock = (seconds) => {
 
 function localDeparture() {
   const date = new Date();
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 16);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
 function App() {
   const [form, setForm] = useState(() => ({
     origin: 'Chicago, IL', destination: 'Indianapolis, IN', departure: localDeparture(),
-    load: '32000', spacing: 25,
+    departureZone: browserZone, load: '32000', spacing: 25,
   }));
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -32,6 +32,9 @@ function App() {
   const [status, setStatus] = useState({ pending: false, error: '' });
   const route = data?.routes.find((item) => item.id === selected);
   const detail = route?.checkpoints[checkpoint];
+  const formatter = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: form.departureZone });
+  const dateText = (value) => formatter.format(new Date(value));
 
   function chooseRoute(id) {
     setSelected(id);
@@ -56,7 +59,7 @@ function App() {
     try {
       const response = await fetch('/api/trip/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: request.signal,
-        body: JSON.stringify({ ...form, departure: new Date(form.departure).toISOString(),
+        body: JSON.stringify({ ...form,
           load: Number(form.load), spacing: Number(form.spacing) }),
       });
       const result = await response.json();
@@ -84,7 +87,10 @@ function App() {
           <label>Destination<input name="destination" value={form.destination} onChange={update} required /></label>
           <p className="hint">Demo corridor between Chicago and Indianapolis</p>
           <label>Departure<input type="datetime-local" name="departure" value={form.departure}
-            onChange={update} required /><span className="hint">{timeZone.replaceAll('_', ' ')}</span></label>
+            onChange={update} onInput={update} required /></label>
+          <label>Departure time zone<select name="departureZone" value={form.departureZone} onChange={update}>
+            {departureZones.map((zone) => <option key={zone} value={zone}>{zoneLabel(zone)}</option>)}
+          </select></label>
           <div className="columns">
             <label>Load (lb)<input name="load" type="number" min="1" value={form.load} onChange={update} required /></label>
             <label>Checkpoints<select name="spacing" value={form.spacing} onChange={update}>
@@ -113,11 +119,13 @@ function App() {
       <section className="panel workspace" aria-label="Route map and forecast">
         <div className="workspace-head"><h2>Trip corridor</h2>
           {data && <span className="source">{data.weatherSource}</span>}</div>
-        <RouteMap result={data} selected={selected} hour={hour} heatmap={heatmap}
-          onSelect={chooseRoute} onCheckpoint={setCheckpoint} />
+        <Suspense fallback={<div className="map" role="status">Loading map…</div>}>
+          <RouteMap result={data} selected={selected} hour={hour} heatmap={heatmap}
+            onSelect={chooseRoute} onCheckpoint={setCheckpoint} />
+        </Suspense>
         <div className="legend" aria-label="Risk legend">
           {levels.map((level, index) => <span key={level}><i style={{ background: colors[index] }} />{level}</span>)}
-          <span><i style={{ background: '#78859b' }} />Unknown</span>
+          <span><i style={{ background: unknown }} />Unknown</span>
         </div>
         {data && <section className="forecast">
           <div className="forecast-head"><h2>Weather outlook</h2>
