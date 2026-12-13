@@ -5,15 +5,16 @@ from .routes import checkpoint_locations, forecast_cells, mock_routes, route_int
 from .weather import forecast_reader
 
 
-def analyze(origin, destination, departure, load, spacing, live_weather):
-    routes = mock_routes(origin, destination)
+def analyze(origin, destination, departure, load, spacing, live_weather, routes=None):
+    if routes is None:
+        routes = mock_routes(origin, destination)
     profiles = [checkpoint_locations(route, spacing) for route in routes]
     heat_cells = forecast_cells(routes)
     heat_points = [((west + east) / 2, (south + north) / 2)
                    for west, south, east, north in heat_cells]
     weather_points = [point for checkpoints, _ in profiles for _, point, _ in checkpoints]
     last_eta = max(checkpoints[-1][2] for checkpoints, _ in profiles)
-    forecast, source = forecast_reader(heat_points + weather_points, departure,
+    forecast, source = forecast_reader(weather_points + heat_points, departure,
                                        departure + timedelta(seconds=max(last_eta, 48 * 3600)),
                                        live_weather)
     summaries = []

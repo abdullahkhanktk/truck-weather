@@ -50,7 +50,7 @@ class TripInputTests(SimpleTestCase):
             "departure": (datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
             "departureZone": "UTC",
         }):
-            with patch.dict("os.environ", {"LIVE_WEATHER": "0"}):
+            with patch.dict("os.environ", {"LIVE_WEATHER": "0", "ROUTING_PROVIDER": "mock"}):
                 response = self.client.post("/api/trip/", payload, content_type="application/json")
             self.assertEqual(response.status_code, 200)
             self.assertEqual(len(response.json()["routes"]), 3)

@@ -1,12 +1,14 @@
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
-from math import asin, cos, floor, radians, sin, sqrt
+from math import asin, ceil, cos, floor, radians, sin, sqrt
 
 
 @dataclass(frozen=True)
 class Route:
     name: str
     points: tuple
-    speeds: tuple
+    speeds: tuple = ()
+    progress: tuple = ()
 
 
 # Longitude, latitude. Fictional paths and travel speeds for the demo corridor.
@@ -52,39 +54,51 @@ def miles_between(a, b):
 
 
 def route_profile(route):
+    geometry = [0.0]
+    for start, end in zip(route.points, route.points[1:]):
+        geometry.append(geometry[-1] + miles_between(start, end))
+
     miles = [0.0]
     seconds = [0.0]
-    for start, end, speed in zip(route.points[:-1], route.points[1:], route.speeds, strict=True):
-        distance = miles_between(start, end)
-        miles.append(miles[-1] + distance)
-        seconds.append(seconds[-1] + distance / speed * 3600)
+    if not route.progress:
+        for start, end, speed in zip(geometry[:-1], geometry[1:], route.speeds, strict=True):
+            miles.append(end)
+            seconds.append(seconds[-1] + (end - start) / speed * 3600)
+        return miles, seconds
+
+    for (start, dm_start, t_start), (end, dm_end, t_end) in zip(route.progress, route.progress[1:]):
+        span = geometry[end] - geometry[start]
+        for index in range(start + 1, end):
+            # TomTom recommends distance-weighted interpolation between progress points.
+            share = (geometry[index] - geometry[start]) / span if span else 0
+            miles.append(dm_start + (dm_end - dm_start) * share)
+            seconds.append(t_start + (t_end - t_start) * share)
+        miles.append(dm_end)
+        seconds.append(t_end)
     return miles, seconds
 
 
 def checkpoint_locations(route, spacing):
     miles, seconds = route_profile(route)
-    distances = [*range(0, int(miles[-1]) + 1, spacing), miles[-1]]
-    if distances[-2] == distances[-1]:
-        distances.pop()
-    checkpoints = []
-    segment = 0
-    for distance in distances:
-        while distance > miles[segment + 1]:
-            segment += 1
-        fraction = (distance - miles[segment]) / (miles[segment + 1] - miles[segment])
+    checkpoints = [(0.0, route.points[0], 0.0)]
+    for distance in range(spacing, ceil(miles[-1]), spacing):
+        end = bisect_right(miles, distance)
+        start = end - 1
+        fraction = (distance - miles[start]) / (miles[end] - miles[start])
         point = tuple(a + (b - a) * fraction
-                      for a, b in zip(route.points[segment], route.points[segment + 1]))
-        elapsed = seconds[segment] + (seconds[segment + 1] - seconds[segment]) * fraction
+                      for a, b in zip(route.points[start], route.points[end]))
+        elapsed = seconds[start] + (seconds[end] - seconds[start]) * fraction
         checkpoints.append((distance, point, elapsed))
+    checkpoints.append((miles[-1], route.points[-1], seconds[-1]))
     return checkpoints, miles
 
 
 def route_interval(route, vertex_miles, start, end):
     start_miles, start_point, _ = start
     end_miles, end_point, _ = end
-    interior = [point for miles, point in zip(vertex_miles, route.points)
-                if start_miles < miles < end_miles]
-    return [start_point, *interior, end_point]
+    first = bisect_right(vertex_miles, start_miles)
+    last = bisect_left(vertex_miles, end_miles)
+    return [start_point, *route.points[first:last], end_point]
 
 
 def forecast_cells(routes):
