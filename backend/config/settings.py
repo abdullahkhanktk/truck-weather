@@ -14,6 +14,16 @@ ROOT_URLCONF = "config.urls"
 USE_TZ = True
 DATA_UPLOAD_MAX_MEMORY_SIZE = 4096
 
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "weather"},
+    "routes": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "truck-routes",
+        "TIMEOUT": 300,
+        "OPTIONS": {"MAX_ENTRIES": 32},
+    },
+}
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",

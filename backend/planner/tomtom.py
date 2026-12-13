@@ -1,12 +1,15 @@
 import json
 import os
 from datetime import UTC, datetime
+from hashlib import sha256
 from http.client import HTTPException
 from math import isfinite
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
+
+from django.core.cache import caches
 
 from .routes import Route
 
@@ -152,3 +155,12 @@ def tomtom_routes(origin, destination, departure, load):
     if not routes:
         raise TomTomError("TomTom did not return a truck route for this trip.", 422)
     return routes
+
+
+def cached_tomtom_routes(origin, destination, departure, load):
+    # Only inputs that can change TomTom's route or travel time belong here.
+    inputs = (origin, destination, departure.isoformat(), float(load))
+    digest = sha256(json.dumps(inputs).encode()).hexdigest()
+    return caches["routes"].get_or_set(
+        f"tomtom:v1:{digest}", lambda: tomtom_routes(origin, destination, departure, load)
+    )

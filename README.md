@@ -36,6 +36,8 @@ ROUTING_PROVIDER=tomtom .venv/bin/python backend/manage.py runserver 127.0.0.1:8
 
 Enter U.S. cities or addresses and submit a trip. The app asks for one primary route and two distinct alternatives. Some trips have fewer available alternatives, so the app shows the routes returned. Restart Django with `ROUTING_PROVIDER=mock` to use the fixtures again. Mock mode is the default and is labeled in the header.
 
+TomTom routes are kept in memory for five minutes for the same origin, destination, departure time, and load. Changing checkpoint spacing reuses those routes and recalculates checkpoint weather and risk.
+
 ## Data services
 
 | Service | Behavior |
@@ -78,4 +80,4 @@ Build the frontend with `pnpm build` and run Django with a production WSGI serve
 
 The example enables HSTS for the app hostname. Enable HSTS for subdomains or preload only if appropriate for the deployed domain.
 
-The forecast cache, coalescing lock, and 480-location-per-minute budget are process-local. The example uses one worker so requests share them. A multi-worker or multi-host deployment would need shared caching and quota enforcement. An Open-Meteo HTTP 429 pauses upstream requests for at least one minute. To enable TomTom on the hosted server, set `ROUTING_PROVIDER=tomtom` and provide the key through the server environment.
+The route and forecast caches, forecast coalescing lock, and 480-location-per-minute budget are process-local. The example uses one worker so requests share them. A multi-worker or multi-host deployment would need shared caching and quota enforcement. An Open-Meteo HTTP 429 pauses upstream requests for at least one minute. To enable TomTom on the hosted server, set `ROUTING_PROVIDER=tomtom` and provide the key through the server environment.

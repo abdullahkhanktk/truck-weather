@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
+from django.core.cache import caches
 from django.test import SimpleTestCase
 
 from . import tomtom
@@ -33,6 +34,8 @@ def geocoded(lon):
 
 class TomTomTripTests(SimpleTestCase):
     def setUp(self):
+        caches["routes"].clear()
+        self.addCleanup(caches["routes"].clear)
         self.trip = {"origin": "Chicago, IL", "destination": "Indianapolis, IN", "spacing": 10,
                      "load": 32000, "departure": (datetime.now(UTC) + timedelta(hours=1)).isoformat()}
 
@@ -70,6 +73,43 @@ class TomTomTripTests(SimpleTestCase):
         self.assertEqual(midpoint["point"], [-87.5, 41.81])
         self.assertEqual(datetime.fromisoformat(midpoint["eta"]) - datetime.fromisoformat(self.trip["departure"]),
                          timedelta(minutes=20))
+
+    def test_spacing_change_reuses_route_but_recalculates_checkpoints(self):
+        responses = [geocoded(-87.6), geocoded(-87.4), {"routes": [route_payload(41.81)]}]
+        with patch.dict("os.environ", {"ROUTING_PROVIDER": "tomtom", "LIVE_WEATHER": "0"}), \
+                patch.object(tomtom, "api_key", return_value="offline-fixture"), \
+                patch.object(tomtom, "urlopen", side_effect=[
+                    io.StringIO(json.dumps(item)) for item in responses
+                ]) as transport:
+            first = self.client.post("/api/trip/", self.trip, content_type="application/json")
+            second = self.client.post("/api/trip/", self.trip | {"spacing": 50},
+                                      content_type="application/json")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(transport.call_count, 3)
+        original = first.json()["routes"][0]
+        resampled = second.json()["routes"][0]
+        self.assertEqual([item["miles"] for item in original["checkpoints"]], [0, 10, 20])
+        self.assertEqual([item["miles"] for item in resampled["checkpoints"]], [0, 20])
+        self.assertEqual(resampled["miles"], original["miles"])
+        self.assertEqual(resampled["seconds"], original["seconds"])
+        self.assertEqual(resampled["segments"][0]["points"],
+                         [[-87.6, 41.8], [-87.5, 41.81], [-87.4, 41.7]])
+
+    def test_route_input_changes_and_cache_misses_require_a_fresh_route(self):
+        departure = datetime.fromisoformat(self.trip["departure"])
+        trip = ("Chicago", "Indianapolis", departure, 32000)
+        result = [tomtom._route_from_payload(route_payload(41.81), "Route 1")]
+        with patch.object(tomtom, "tomtom_routes", return_value=result) as provider:
+            for inputs in (
+                trip, trip, ("Gary", *trip[1:]), (trip[0], "Carmel", *trip[2:]),
+                (*trip[:2], departure + timedelta(hours=1), trip[3]), (*trip[:3], 33000),
+            ):
+                self.assertEqual(tomtom.cached_tomtom_routes(*inputs), result)
+            self.assertEqual(provider.call_count, 5)
+            caches["routes"].clear()
+            tomtom.cached_tomtom_routes(*trip)
+            self.assertEqual(provider.call_count, 6)
 
     def test_fewer_alternatives_do_not_duplicate_routes(self):
         route = route_payload(41.81)

@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .analysis import analyze
 from .departure import parse_departure
-from .tomtom import TomTomError, tomtom_routes
+from .tomtom import TomTomError, cached_tomtom_routes
 
 
 def routing_provider():
@@ -55,7 +55,7 @@ def trip(request):
         if type(spacing) is not int or spacing not in (10, 25, 50):
             raise ValueError("Choose 10, 25, or 50 mile checkpoint spacing.")
         provider = routing_provider()
-        routes = tomtom_routes(origin, destination, departure, load) if provider == "tomtom" else None
+        routes = cached_tomtom_routes(origin, destination, departure, load) if provider == "tomtom" else None
         result = analyze(origin, destination, departure, load, spacing,
                          os.environ.get("LIVE_WEATHER", "1") == "1", routes=routes)
         result["routingProvider"] = provider
