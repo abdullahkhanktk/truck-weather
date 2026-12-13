@@ -47,7 +47,6 @@ function App() {
   }, []);
 
   const provider = data?.routingProvider ?? routingProvider;
-  const routingLabel = { mock: 'Mock truck routing', tomtom: 'TomTom truck routing' }[provider];
 
   function chooseRoute(id) {
     setSelected(id);
@@ -89,7 +88,8 @@ function App() {
 
   return <>
     <header className="top"><span className="mark" aria-hidden="true">↗</span>
-      <span className="wordmark">WeatherRoute</span>{routingLabel && <span className="mode">{routingLabel}</span>}
+      <span className="wordmark">WeatherRoute</span>
+      {provider === 'mock' && <span className="mode">Mock truck routing</span>}
     </header>
     <main>
       <section className="panel planner" aria-labelledby="plan-heading">
@@ -118,7 +118,7 @@ function App() {
         {data && <section className="results" aria-label="Route comparison">
           <h2>Route options</h2>
           {provider === 'tomtom' && data.routes.length < 3 &&
-            <p className="hint">TomTom found {data.routes.length} of 3 requested routes for this trip.</p>}
+            <p className="hint">{data.routes.length} of 3 requested routes available for this trip.</p>}
           <p className="hint" role="status">{data.reason}</p>
           <div className="options">
             {data.routes.map((item) => <button className="option" key={item.id} type="button"

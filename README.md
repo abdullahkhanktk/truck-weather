@@ -34,7 +34,7 @@ Restart Django in live mode.
 ROUTING_PROVIDER=tomtom .venv/bin/python backend/manage.py runserver 127.0.0.1:8000
 ```
 
-The header shows **TomTom truck routing**. Enter U.S. cities or addresses and submit a trip. The app asks for one primary route and two distinct alternatives. Some trips have fewer available alternatives, so the app shows the routes returned. Restart Django with `ROUTING_PROVIDER=mock` to use the fixtures again. The mock provider is the default.
+Enter U.S. cities or addresses and submit a trip. The app asks for one primary route and two distinct alternatives. Some trips have fewer available alternatives, so the app shows the routes returned. Restart Django with `ROUTING_PROVIDER=mock` to use the fixtures again. Mock mode is the default and is labeled in the header.
 
 ## Data services
 
