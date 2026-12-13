@@ -53,7 +53,7 @@ To run without requests to either external service, start Django with `LIVE_WEAT
 - Enter a departure in the selected time zone. The app rejects skipped and repeated daylight saving times, calculates in UTC, and displays ETAs in the selected zone. Wind uses the forecast at the start of the hour containing the checkpoint ETA. Liquid rain, including showers, and snowfall use the corresponding hourly totals ending at the next hour. Requests use UTC and imperial weather units.
 - The most severe condition determines checkpoint risk after applying the wind and payload overrides. Wind uses continuous cutoffs at 25, 35, 45, and 55 mph. Rain and showers are added as decimal values before classification. Shared precipitation thresholds use the higher severity. The strict No Travel cutoffs apply above 1 in/hr of rain or 3 in/hr of snow.
 - Each segment inherits its worse endpoint risk. A segment with missing weather counts toward unknown mileage. A known No Travel warning remains visible even when the other endpoint is missing. Routes with unknown or No Travel miles stay visible and are excluded from recommendation.
-- Eligible routes are sorted by Severe miles, High miles, distance-weighted mean risk, and drive time. The forecast slider starts at departure and changes the color of each corridor cell based on its forecast risk, independently of the ETA-based ranking.
+- Eligible routes are sorted by Severe miles, High miles, distance-weighted mean risk, and drive time. The forecast slider starts at departure and updates soft-edged risk bands across the corridor independently of the ETA-based ranking. Gray bands indicate missing forecasts.
 
 
 ## Regression checks

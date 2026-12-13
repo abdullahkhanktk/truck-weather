@@ -3,6 +3,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 import { colors, unknown } from './riskColors.js';
+import { createWeatherBands } from './weatherBands.js';
 
 const empty = { type: 'FeatureCollection', features: [] };
 const color = ['match', ['get', 'risk'], ...colors.flatMap((hex, index) => [index, hex]), unknown];
@@ -16,13 +17,9 @@ function feature(type, coordinates, properties) {
 }
 
 function addLayers(map) {
-  for (const id of ['weather', 'routes', 'checkpoints']) {
+  for (const id of ['routes', 'checkpoints']) {
     map.addSource(id, { type: 'geojson', data: empty });
   }
-  map.addLayer({
-    id: 'weather', source: 'weather', type: 'fill',
-    paint: { 'fill-color': color, 'fill-opacity': 0.38 },
-  });
   map.addLayer({
     id: 'route-casing', source: 'routes', type: 'line',
     layout: { 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': ['get', 'selected'] },
@@ -51,6 +48,7 @@ const localStyle = {
 export default function RouteMap({ result, selected, hour, heatmap, onSelect, onCheckpoint }) {
   const container = useRef(null);
   const instance = useRef(null);
+  const weatherBands = useRef(null);
   const handlers = useRef({ onSelect, onCheckpoint });
   handlers.current = { onSelect, onCheckpoint };
   const [ready, setReady] = useState(false);
@@ -98,6 +96,7 @@ export default function RouteMap({ result, selected, hour, heatmap, onSelect, on
       abort.abort();
       map?.remove();
       instance.current = null;
+      weatherBands.current = null;
     };
   }, []);
 
@@ -122,10 +121,42 @@ export default function RouteMap({ result, selected, hour, heatmap, onSelect, on
 
   useEffect(() => {
     if (!ready) return;
-    const cells = result && heatmap ? result.heatCells.map(([west, south, east, north], index) =>
-      feature('Polygon', [[[west, south], [east, south], [east, north], [west, north],
-        [west, south]]], { risk: result.frames[hour].risks[index] ?? -1 })) : [];
-    instance.current.getSource('weather').setData(features(cells));
+    const map = instance.current;
+    const cells = result?.heatCells;
+    if (weatherBands.current && weatherBands.current.cells !== cells) {
+      map.removeLayer('weather');
+      map.removeSource('weather');
+      weatherBands.current = null;
+    }
+    if (!cells?.length) return;
+    if (!heatmap) {
+      if (weatherBands.current) map.setLayoutProperty('weather', 'visibility', 'none');
+      return;
+    }
+
+    const risks = result.frames[hour].risks;
+    if (!weatherBands.current) {
+      const bands = createWeatherBands(cells);
+      bands.draw(risks);
+      map.addSource('weather', {
+        type: 'canvas', canvas: bands.canvas, coordinates: bands.coordinates, animate: false,
+      });
+      map.addLayer({ id: 'weather', type: 'raster', source: 'weather',
+        paint: { 'raster-opacity': 0.48, 'raster-fade-duration': 0 } }, 'route-casing');
+      weatherBands.current = { cells, draw: bands.draw };
+      return;
+    }
+    weatherBands.current.draw(risks);
+    map.setLayoutProperty('weather', 'visibility', 'visible');
+    const source = map.getSource('weather');
+    source.play();
+    // Upload the changed canvas on the next render, then stop requesting frames.
+    const pause = () => source.pause();
+    map.once('render', pause);
+    return () => {
+      map.off('render', pause);
+      source.pause();
+    };
   }, [ready, result, hour, heatmap]);
 
   return <div className="map-wrap">
